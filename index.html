@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>حاسبة ربح الذهب (XAUUSD) — MT5</title>
+<style>
+  :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;color:#0b1220}
+  body{padding:18px;background:#f7f9fb;line-height:1.45}
+  .card{max-width:720px;margin:12px auto;padding:18px;border-radius:10px;background:#fff;box-shadow:0 6px 18px rgba(10,20,40,0.06)}
+  h1{font-size:18px;margin:0 0 10px}
+  p.lead{color:#334155;margin:4px 0 18px;font-size:14px}
+  label{display:block;font-size:13px;margin-top:12px;color:#0f1724}
+  input[type="number"]{width:100%;padding:10px;border-radius:8px;border:1px solid #e6eef5;font-size:15px;box-sizing:border-box}
+  .row{display:flex;gap:10px;margin-top:12px}
+  .col{flex:1}
+  button{margin-top:16px;padding:10px 14px;border-radius:8px;border:0;background:#0ea5a0;color:#fff;font-weight:600;cursor:pointer}
+  .result{margin-top:16px;padding:12px;border-radius:8px;background:#f1f8f7;border:1px solid #e6f3f2}
+  .line{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed rgba(10,20,40,0.04)}
+  .line:last-child{border-bottom:0}
+  .muted{color:#5b6b78;font-size:13px}
+  .small{font-size:13px;color:#0f1724}
+  footer{margin-top:14px;text-align:center;color:#64748b;font-size:13px}
+  .note{background:#fff8e6;border:1px solid #fff0c2;padding:10px;border-radius:8px;margin-top:12px;color:#6b4c00}
+  .flex-between{display:flex;justify-content:space-between;align-items:center;gap:8px}
+</style>
+</head>
+<body>
+  <div class="card" dir="rtl">
+    <h1>حاسبة ربح الذهب (XAUUSD) — MT5</h1>
+    <p class="lead">ادخل سعر الدخول والخروج واللوت لتحسب الربح بالـUSD. (الافتراض: 1 pip = 0.01 / في لوت 1 كل pip = 1$)</p>
+    
+    <label>سعر الدخول (Entry)</label>
+    <input id="entry" type="number" step="0.01" value="4078.94" />
+    
+    <label>سعر الخروج (Exit)</label>
+    <input id="exit" type="number" step="0.01" value="4086.00" />
+    
+    <div class="row">
+      <div class="col">
+        <label>اللوت (Lot)</label>
+        <input id="lot" type="number" step="0.01" value="0.03" />
+      </div>
+      <div class="col">
+        <label>نوع الصفقة</label>
+        <select id="side" style="width:100%;padding:10px;border-radius:8px;border:1px solid #e6eef5;font-size:15px">
+          <option value="buy">شراء (Buy)</option>
+          <option value="sell">بيع (Sell)</option>
+        </select>
+      </div>
+    </div>
+    
+    <div class="flex-between">
+      <button id="calc">احسب الربح</button>
+      <button id="reset" style="background:#e6eef5;color:#0b1220">تفريغ</button>
+    </div>
+    
+    <div class="result" id="result" style="display:none" aria-live="polite">
+      <div class="line"><div class="small muted">الحركة بالدولار</div><div id="move" class="small"></div></div>
+      <div class="line"><div class="small muted">عدد الــpips (1 pip = 0.01)</div><div id="pips" class="small"></div></div>
+      <div class="line"><div class="small muted">قيمة النقطة لكل 1 pip (للوت المحدد)</div><div id="pipVal" class="small"></div></div>
+      <div class="line"><div class="small muted">الربح النظري (قبل السواب/السبريد/العمولة)</div><div id="profit" class="small" style="font-weight:700"></div></div>
+      <div class="line"><div class="small muted">الربح لكل 1$ حركة (حسب اللوت)</div><div id="perDollar" class="small"></div></div>
+      <div style="margin-top:8px" class="muted small">ملاحظة: الحساب يفترض أن البيع/الشراء مغلق بنفس الشرط. لا يحسب السواب/سبريد/عمولات.</div>
+    </div>
+    
+    <div class="note">
+      🎯 مثال: دخول 4078.94 خروج 4086.00 لوت 0.03 → فرق 7.06$ → 706 pip → ربح = 706 × 0.03$ = 21.18$.
+    </div>
+    
+    <footer>إذا بدك أضيف حساب سبريد/عمولة أو تصدير CSV أخدمك.</footer>
+  </div>
+<script>
+  function fmt(n){ return Number(n).toLocaleString(undefined,{maximumFractionDigits:2}); }
+  document.getElementById('calc').addEventListener('click', ()=>{
+    const entry = parseFloat(document.getElementById('entry').value);
+    const exit = parseFloat(document.getElementById('exit').value);
+    const lot = parseFloat(document.getElementById('lot').value);
+    const side = document.getElementById('side').value;
+    if(!isFinite(entry) || !isFinite(exit) || !isFinite(lot)) return alert('تأكد من القيم المدخلة.');
+    
+    // على MT5: 1 pip = 0.01
+    let movement = 0;
+    if(side === 'buy') movement = exit - entry;
+    else movement = entry - exit; // للـ sell الحركة محسوبة بالعكس
+    
+    // keep sign and info
+    const movementAbs = movement;
+    const pipSize = 0.01;
+    const pips = Math.round((movementAbs / pipSize) * 100) / 100; // keep 2 decimals for pips
+    // Alternatively pips = movementAbs / 0.01;
+    
+    // pip value per 1 pip for lot X: for gold in MT5, lot 1 -> 1$ per pip
+    const pipValuePerPip = lot * 1.0; // $ per pip
+    const profit = (movementAbs / pipSize) * pipValuePerPip;
+    
+    // Another helpful view: profit per $1 movement = lot * 100
+    const perDollar = lot * 100;
+    
+    document.getElementById('move').textContent = fmt(movementAbs) + ' $';
+    document.getElementById('pips').textContent = fmt(pips) + ' pip';
+    document.getElementById('pipVal').textContent = '$' + (Math.round(pipValuePerPip*100)/100).toFixed(2) + ' لكل pip';
+    document.getElementById('profit').textContent = '$' + (Math.round(profit*100)/100).toFixed(2);
+    document.getElementById('perDollar').textContent = '$' + (Math.round(perDollar*100)/100).toFixed(2) + ' لكل $1 حركة';
+    document.getElementById('result').style.display = 'block';
+  });
+  document.getElementById('reset').addEventListener('click', ()=>{
+    document.getElementById('entry').value = '';
+    document.getElementById('exit').value = '';
+    document.getElementById('lot').value = '';
+    document.getElementById('result').style.display = 'none';
+  });
+</script>
+</body>
+</html>
